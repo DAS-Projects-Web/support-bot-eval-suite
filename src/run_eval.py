@@ -56,6 +56,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="only run the first N cases (quick test)")
     args = ap.parse_args()
 
+    config.require_models()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     cases = load_cases(args.cases)[: args.limit or None]
@@ -64,6 +65,8 @@ def main():
 
     print(f"Bot:   {config.BOT_MODEL} @ {config.BOT_BASE_URL}")
     print(f"Judge: {config.JUDGE_MODEL} @ {config.JUDGE_BASE_URL}")
+    if config.AUTO_DETECTED:
+        print("(auto-detected; run `python src/configure.py` to choose different models)")
     print(f"Running {len(cases)} cases with {args.prompt}\n")
     rows = []
     for i, case in enumerate(cases, 1):

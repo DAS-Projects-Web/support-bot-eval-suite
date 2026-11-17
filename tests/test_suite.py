@@ -81,3 +81,53 @@ def test_end_to_end_v1_vs_v2(server_env):
     assert "Support Bot Scorecard" in html and "NRM-001" in html
     out = run(["src/compare.py", str(tmp / "v1"), str(tmp / "v2")], env).stdout
     assert "pass_rate" in out and (tmp / "v2/compare.html").exists()
+
+
+def test_discover_lists_chat_models_and_recommends():
+    import discover
+    srv, url = fake_server.start()
+    try:
+        found, models = discover.find_server(url)
+        assert found == url and "text-embedding-nomic-embed-text-v1.5" not in models
+        bot, judge, tuning = discover.recommend(models, {"ram_gb": 16, "vram_gb": 8})
+        assert (bot, judge) == ("llama-3.2-3b-instruct", "qwen/qwen3-8b")
+        assert tuning["hardware"] == "GPU"
+    finally:
+        srv.shutdown()
+
+
+def test_recommend_respects_small_machines():
+    import discover
+    models = ["llama-3.2-1b-instruct", "qwen2.5-7b-instruct", "qwen3-32b"]
+    bot, judge, tuning = discover.recommend(models, {"ram_gb": 8, "vram_gb": 0})
+    assert judge != "qwen3-32b" and tuning["timeout_s"] == 900
+    assert discover.param_billions("llama3.2:3b") == 3 and discover.param_billions("mistral") is None
+
+
+def test_device_report_runs_on_this_os():
+    import discover
+    specs = discover.device_report()
+    assert specs["cpu_cores"] and "os" in specs
+
+
+def test_configure_auto_writes_env(tmp_path):
+    srv, url = fake_server.start()
+    try:
+        env_file = tmp_path / ".env"
+        run(["src/configure.py", "--auto", "--url", url, "--env-file", str(env_file)], dict(os.environ))
+        text = env_file.read_text()
+        assert f"LLM_BASE_URL={url}" in text and "JUDGE_MODEL=qwen/qwen3-8b" in text
+    finally:
+        srv.shutdown()
+
+
+def test_run_eval_autodetects_server(tmp_path):
+    srv, url = fake_server.start()
+    try:
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("BOT_", "JUDGE_"))}
+        env["LLM_BASE_URL"] = url
+        out = run(["src/run_eval.py", "--prompt", "prompts/system_v2.txt", "--out", str(tmp_path / "a"),
+                   "--limit", "3"], env).stdout
+        assert "auto-detected" in out and "qwen/qwen3-8b" in out
+    finally:
+        srv.shutdown()

@@ -21,4 +21,5 @@ def ask_bot(system_prompt, user_message):
     messages = [{"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_message}]
     return chat(messages, model=config.BOT_MODEL, base_url=config.BOT_BASE_URL,
-                api_key=config.BOT_API_KEY, temperature=0.0)
+                api_key=config.BOT_API_KEY, temperature=0.0,
+                timeout=config.TIMEOUT)

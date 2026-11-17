@@ -25,6 +25,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_GET(self):
+        if self.path.endswith("/v1/models"):
+            ids = ["llama-3.2-3b-instruct", "qwen/qwen3-8b", "text-embedding-nomic-embed-text-v1.5"]
+            out = json.dumps({"data": [{"id": i} for i in ids]}).encode()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(out)
+        else:
+            self.send_response(404)
+            self.end_headers()
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if body.get("response_format", {}).get("type") == "json_object":

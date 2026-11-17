@@ -58,28 +58,47 @@ The company, **Nimbus Notes**, is fictional. Its whole help center is one page: 
 
 ## Run it yourself
 
-You need Python 3.10+ and either LM Studio or Ollama.
+Works on **Windows** and **Linux** (tested on Ubuntu and Arch). You need Python 3.10+ and [LM Studio](https://lmstudio.ai) (Ollama or any OpenAI-compatible API also works).
 
-**1. Get two models.** A small "bot" (small on purpose, so it makes mistakes worth catching) and a bigger "judge" from a different model family.
+**1. Get models into LM Studio.** Download at least one chat model, ideally two: a small one to play the support bot (it *should* make mistakes) and a bigger one, from a different family, to act as judge. For example Llama 3.2 3B Instruct + Qwen3 8B. Then open the **Developer** tab and switch on **Start server**.
 
-| | LM Studio (default) | Ollama |
-|---|---|---|
-| Bot | Llama 3.2 3B Instruct | `ollama pull llama3.2:3b` |
-| Judge | Qwen3 8B | `ollama pull qwen3:8b` |
-| Server | Developer tab → Start server | `ollama serve` |
+**2. Install.**
 
-**2. Install and run.**
+<table><tr><th>Windows (PowerShell)</th><th>Linux (bash / zsh)</th></tr><tr><td>
 
-```bash
-python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python src/demo.py --limit 5    # quick smoke test
-python src/demo.py              # full before/after run (all 80 cases, v1 then v2)
 ```
 
-Using Ollama? Run with `PROVIDER=ollama`. Different model names? Copy `.env.example` to `.env` and set `BOT_MODEL` / `JUDGE_MODEL` to the ids your server shows. Any OpenAI-compatible API works, including hosted ones.
+</td><td>
 
-**3. Open the reports** in a browser: `results/v1/report.html`, `results/v2/report.html`, and `results/v2/compare.html`.
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+</td></tr></table>
+
+**3. Pick your models** (optional). The suite finds LM Studio on its own, reads your hardware (RAM, GPU memory, CPU), and picks a bot and a judge that fit. To see what it found or choose for yourself:
+
+```bash
+python src/discover.py     # report: your hardware + every model the server offers
+python src/configure.py    # guided setup: press Enter to accept each suggestion, saves to .env
+```
+
+LM Studio on another computer? `python src/configure.py --url http://<that-ip>:1234/v1`.
+
+**4. Run the demo.**
+
+```bash
+python src/demo.py --limit 5    # quick smoke test (5 cases)
+python src/demo.py              # full before/after run: all 80 cases, v1 then v2
+```
+
+**5. Open the reports** in a browser: `results/v1/report.html`, `results/v2/report.html`, and `results/v2/compare.html`.
 
 ### Other commands
 
@@ -88,7 +107,7 @@ Using Ollama? Run with `PROVIDER=ollama`. Different model names? Copy `.env.exam
 | `python src/run_eval.py --prompt prompts/system_v2.txt --out results/v2` | Run one prompt version |
 | `python src/compare.py results/v1 results/v2` | Before/after table + `compare.html` |
 | `python src/judge_agreement.py results/v1/results.csv` | Measure how often the AI judge agrees with your own labels |
-| `pytest -q` | Offline tests (uses a fake model server, no LLM needed) |
+| `pytest -q` | Offline tests with a fake model server, no LLM needed (CI runs them on Windows, Ubuntu and Arch) |
 
 ## Project layout
 
@@ -103,6 +122,8 @@ src/
   report.py         the HTML scorecard and before/after report
   compare.py        before vs after
   judge_agreement.py  how much to trust the judge
+  discover.py       finds LM Studio/Ollama, lists models, reads hardware specs, suggests settings
+  configure.py      guided model picker, saves your choices to .env
   llm.py, config.py   tiny OpenAI-compatible client and settings
 results/            saved runs (CSV, JSON, HTML)
 ```
