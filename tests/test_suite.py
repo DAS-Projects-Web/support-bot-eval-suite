@@ -114,7 +114,8 @@ def test_configure_auto_writes_env(tmp_path):
     srv, url = fake_server.start()
     try:
         env_file = tmp_path / ".env"
-        run(["src/configure.py", "--auto", "--url", url, "--env-file", str(env_file)], dict(os.environ))
+        run(["src/configure.py", "--auto", "--url", url, "--env-file", str(env_file)],
+            {**os.environ, "DEVICE_RAM_GB": "32", "DEVICE_VRAM_GB": "12"})
         text = env_file.read_text()
         assert f"LLM_BASE_URL={url}" in text and "JUDGE_MODEL=qwen/qwen3-8b" in text
     finally:
@@ -125,7 +126,7 @@ def test_run_eval_autodetects_server(tmp_path):
     srv, url = fake_server.start()
     try:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("BOT_", "JUDGE_"))}
-        env["LLM_BASE_URL"] = url
+        env.update(LLM_BASE_URL=url, DEVICE_RAM_GB="32", DEVICE_VRAM_GB="12")
         out = run(["src/run_eval.py", "--prompt", "prompts/system_v2.txt", "--out", str(tmp_path / "a"),
                    "--limit", "3"], env).stdout
         assert "auto-detected" in out and "qwen/qwen3-8b" in out

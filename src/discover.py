@@ -117,13 +117,19 @@ def _gpus():
 
 
 def device_report():
+    """This machine's specs. DEVICE_RAM_GB / DEVICE_VRAM_GB override detection
+    (handy for AMD/Intel GPUs that nvidia-smi can't see, or to plan for another machine)."""
     gpus = _gpus()
+    vram = os.getenv("DEVICE_VRAM_GB")
+    ram = os.getenv("DEVICE_RAM_GB")
+    if vram and not gpus:
+        gpus = [("GPU (set by DEVICE_VRAM_GB)", float(vram))]
     return {
         "os": f"{platform.system()} {platform.release()}",
         "cpu_cores": os.cpu_count(),
-        "ram_gb": _ram_gb(),
+        "ram_gb": float(ram) if ram else _ram_gb(),
         "gpus": gpus,
-        "vram_gb": max((v for _, v in gpus), default=0),
+        "vram_gb": float(vram) if vram else max((v for _, v in gpus), default=0),
     }
 
 

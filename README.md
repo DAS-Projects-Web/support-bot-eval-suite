@@ -90,6 +90,7 @@ python src/configure.py    # guided setup: press Enter to accept each suggestion
 ```
 
 LM Studio on another computer? `python src/configure.py --url http://<that-ip>:1234/v1`.
+AMD or Intel GPU (only NVIDIA is auto-detected)? Set `DEVICE_VRAM_GB=8` (your GPU's memory) in `.env`.
 
 **4. Run the demo.**
 
