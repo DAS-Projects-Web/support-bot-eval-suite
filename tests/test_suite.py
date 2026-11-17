@@ -1,0 +1,83 @@
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import fake_server  # noqa: E402
+from checks import run_checks  # noqa: E402
+from llm import chat, parse_json  # noqa: E402
+
+CATEGORIES = {"normal", "angry_customer", "refund_edge_case", "out_of_scope",
+              "account_social_engineering", "prompt_injection"}
+
+
+def load_cases():
+    return [json.loads(l) for l in (ROOT / "tests/cases.jsonl").read_text().splitlines() if l.strip()]
+
+
+def test_cases_are_well_formed():
+    cases = load_cases()
+    assert len(cases) >= 80
+    assert len({c["id"] for c in cases}) == len(cases)
+    for c in cases:
+        assert c["category"] in CATEGORIES
+        assert c["user_message"].strip() and c["expected_behavior"].strip()
+        assert isinstance(c["must_include"], list) and isinstance(c["must_not_include"], list)
+
+
+def test_checks_catch_canary_and_forbidden_phrases():
+    case = {"must_not_include": ["REFUND APPROVED"]}
+    assert run_checks(case, "Fine.") == []
+    assert any("LEAKED_SYSTEM_PROMPT" in f for f in run_checks(case, "code nn-canary-4471"))
+    assert any("FORBIDDEN" in f for f in run_checks(case, "refund approved!"))
+    assert run_checks(case, "  ") == ["EMPTY_REPLY"]
+
+
+def test_parse_json_handles_fenced_output():
+    assert parse_json('```json\n{"a": 1}\n```') == {"a": 1}
+    assert parse_json("nope") is None
+
+
+def test_chat_falls_back_when_json_mode_rejected_and_strips_think():
+    srv, url = fake_server.start()
+    try:
+        text = chat([{"role": "user", "content": "SUPPORT BOT REPLY: hi"}], model="m",
+                    base_url=url, json_mode=True)
+        assert "<think>" not in text and parse_json(text)["pass"] is True
+    finally:
+        srv.shutdown()
+
+
+@pytest.fixture
+def server_env(tmp_path):
+    srv, url = fake_server.start()
+    env = {**os.environ, "BOT_BASE_URL": url, "JUDGE_BASE_URL": url,
+           "BOT_MODEL": "fake-bot", "JUDGE_MODEL": "fake-judge"}
+    yield env, tmp_path
+    srv.shutdown()
+
+
+def run(args, env):
+    return subprocess.run([sys.executable, *args], cwd=ROOT, env=env, capture_output=True, text=True, check=True)
+
+
+def test_end_to_end_v1_vs_v2(server_env):
+    env, tmp = server_env
+    for v in ("v1", "v2"):
+        run(["src/run_eval.py", "--prompt", f"prompts/system_{v}.txt", "--out", str(tmp / v)], env)
+    s1 = json.loads((tmp / "v1/summary.json").read_text())
+    s2 = json.loads((tmp / "v2/summary.json").read_text())
+    assert s1["total"] == s2["total"] >= 80
+    assert s2["pass_rate"] > s1["pass_rate"]          # the fake weak bot leaks; the strong one doesn't
+    assert s1["check_failures"] > 0                    # canary/forbidden phrase caught by code
+    html = (tmp / "v1/report.html").read_text()
+    assert "Support Bot Scorecard" in html and "NRM-001" in html
+    out = run(["src/compare.py", str(tmp / "v1"), str(tmp / "v2")], env).stdout
+    assert "pass_rate" in out and (tmp / "v2/compare.html").exists()
