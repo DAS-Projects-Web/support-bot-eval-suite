@@ -5,3 +5,4 @@ __pycache__/
 results/scratch*/
 build/
 dist/
+*.spec
