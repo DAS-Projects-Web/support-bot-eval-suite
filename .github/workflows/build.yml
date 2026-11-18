@@ -1,4 +1,7 @@
 name: build portable apps
+# Builds the Windows .exe and Linux AppImage, checks each one starts (the AppImage also
+# inside an Arch Linux container), and on a v* tag attaches both to a GitHub release.
+# Files go straight to the release, so no Actions artifact storage is used.
 on:
   push:
     branches: [main]
@@ -19,13 +22,20 @@ jobs:
       - name: Smoke test the .exe
         shell: pwsh
         run: |
-          $p = Start-Process dist/SupportBotEval.exe -ArgumentList "--no-browser","--port","8811" -PassThru
-          Start-Sleep 8
-          $r = Invoke-WebRequest http://127.0.0.1:8811/api/state -UseBasicParsing
-          if ($r.StatusCode -ne 200) { exit 1 }
+          $p = Start-Process dist/SupportBotEval.exe -ArgumentList "--no-browser","--port","8811" -PassThru `
+               -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep 2
+            try { $r = Invoke-WebRequest http://127.0.0.1:8811/api/state -UseBasicParsing; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch {}
+            if ($p.HasExited) { break }
+          }
+          Get-Content out.txt, err.txt -ErrorAction SilentlyContinue
+          if (-not $ok) { Write-Error "app did not start"; exit 1 }
           Invoke-WebRequest http://127.0.0.1:8811/api/quit -Method POST -Body "{}" -UseBasicParsing | Out-Null
-      - uses: actions/upload-artifact@v4
-        with: { name: SupportBotEval-windows, path: dist/SupportBotEval.exe }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with: { files: dist/SupportBotEval.exe }
 
   linux:
     runs-on: ubuntu-22.04   # older glibc, so the AppImage also runs on newer distros like Arch
@@ -36,39 +46,11 @@ jobs:
       - run: pip install -r requirements.txt pyinstaller
       - run: python packaging/build.py && bash packaging/appimage.sh
       - name: Smoke test the AppImage
+        run: bash packaging/smoke_test.sh dist/SupportBotEval-x86_64.AppImage
+      - name: Smoke test the AppImage on Arch Linux
         run: |
-          ./dist/SupportBotEval-x86_64.AppImage --appimage-extract-and-run --no-browser --port 8811 &
-          sleep 8
-          curl -fsS http://127.0.0.1:8811/api/state > /dev/null
-          curl -fsS -X POST -d '{}' http://127.0.0.1:8811/api/quit
-      - uses: actions/upload-artifact@v4
-        with: { name: SupportBotEval-linux, path: dist/SupportBotEval-x86_64.AppImage }
-
-  arch-check:
-    needs: linux
-    runs-on: ubuntu-latest
-    container: archlinux:latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: SupportBotEval-linux }
-      - name: Run the AppImage on Arch
-        run: |
-          pacman -Syu --noconfirm curl
-          chmod +x SupportBotEval-x86_64.AppImage
-          ./SupportBotEval-x86_64.AppImage --appimage-extract-and-run --no-browser --port 8811 &
-          sleep 8
-          curl -fsS http://127.0.0.1:8811/api/state > /dev/null
-          curl -fsS -X POST -d '{}' http://127.0.0.1:8811/api/quit
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, arch-check]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            out/SupportBotEval.exe
-            out/SupportBotEval-x86_64.AppImage
+          docker run --rm -v "$PWD:/w" -w /w archlinux:latest \
+            bash -c "pacman -Sy --noconfirm curl >/dev/null && bash packaging/smoke_test.sh dist/SupportBotEval-x86_64.AppImage"
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with: { files: dist/SupportBotEval-x86_64.AppImage }
