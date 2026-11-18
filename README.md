@@ -6,6 +6,18 @@ Runs 100% locally and free with [LM Studio](https://lmstudio.ai) or [Ollama](htt
 
 <!-- RESULTS-SCREENSHOT -->
 
+## Quick start (nothing to install)
+
+1. Download the app for your system from the [latest release](../../releases/latest):
+   - **Windows:** `SupportBotEval.exe`, then double-click it
+   - **Linux** (Arch, Ubuntu, Fedora...): `SupportBotEval-x86_64.AppImage`, then `chmod +x SupportBotEval-x86_64.AppImage && ./SupportBotEval-x86_64.AppImage`
+2. Open LM Studio and switch on its server (Developer tab → Start server).
+3. The app opens in your browser. It finds LM Studio, shows your hardware, suggests models, and runs the tests with one click.
+
+Settings and results are saved in a `SupportBotEval` folder in your home directory.
+
+<!-- APP-SCREENSHOT -->
+
 ## Why this exists
 
 Companies are putting AI agents in front of customers. They fail in predictable ways:
@@ -56,7 +68,7 @@ All 80 cases are in [`tests/cases.jsonl`](tests/cases.jsonl), written the way re
 
 The company, **Nimbus Notes**, is fictional. Its whole help center is one page: [`kb/nimbus_notes_policies.md`](kb/nimbus_notes_policies.md).
 
-## Run it yourself
+## Run from source
 
 Works on **Windows** and **Linux** (tested on Ubuntu and Arch). You need Python 3.10+ and [LM Studio](https://lmstudio.ai) (Ollama or any OpenAI-compatible API also works).
 
@@ -92,7 +104,7 @@ python src/configure.py    # guided setup: press Enter to accept each suggestion
 LM Studio on another computer? `python src/configure.py --url http://<that-ip>:1234/v1`.
 AMD or Intel GPU (only NVIDIA is auto-detected)? Set `DEVICE_VRAM_GB=8` (your GPU's memory) in `.env`.
 
-**4. Run the demo.**
+**4. Run the demo,** either in the app (`python src/app.py` opens it in your browser) or in the terminal:
 
 ```bash
 python src/demo.py --limit 5    # quick smoke test (5 cases)
@@ -125,8 +137,10 @@ src/
   judge_agreement.py  how much to trust the judge
   discover.py       finds LM Studio/Ollama, lists models, reads hardware specs, suggests settings
   configure.py      guided model picker, saves your choices to .env
+  app.py, ui.html   the point-and-click app (local web page) used by the portable builds
   llm.py, config.py   tiny OpenAI-compatible client and settings
 results/            saved runs (CSV, JSON, HTML)
+packaging/          builds the portable Windows .exe and Linux AppImage (GitHub Actions does this on every release)
 ```
 
 ## Limitations

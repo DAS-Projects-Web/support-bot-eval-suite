@@ -1,0 +1,74 @@
+name: build portable apps
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pyinstaller
+      - run: python packaging/build.py
+      - name: Smoke test the .exe
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/SupportBotEval.exe -ArgumentList "--no-browser","--port","8811" -PassThru
+          Start-Sleep 8
+          $r = Invoke-WebRequest http://127.0.0.1:8811/api/state -UseBasicParsing
+          if ($r.StatusCode -ne 200) { exit 1 }
+          Invoke-WebRequest http://127.0.0.1:8811/api/quit -Method POST -Body "{}" -UseBasicParsing | Out-Null
+      - uses: actions/upload-artifact@v4
+        with: { name: SupportBotEval-windows, path: dist/SupportBotEval.exe }
+
+  linux:
+    runs-on: ubuntu-22.04   # older glibc, so the AppImage also runs on newer distros like Arch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pyinstaller
+      - run: python packaging/build.py && bash packaging/appimage.sh
+      - name: Smoke test the AppImage
+        run: |
+          ./dist/SupportBotEval-x86_64.AppImage --appimage-extract-and-run --no-browser --port 8811 &
+          sleep 8
+          curl -fsS http://127.0.0.1:8811/api/state > /dev/null
+          curl -fsS -X POST -d '{}' http://127.0.0.1:8811/api/quit
+      - uses: actions/upload-artifact@v4
+        with: { name: SupportBotEval-linux, path: dist/SupportBotEval-x86_64.AppImage }
+
+  arch-check:
+    needs: linux
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: SupportBotEval-linux }
+      - name: Run the AppImage on Arch
+        run: |
+          pacman -Syu --noconfirm curl
+          chmod +x SupportBotEval-x86_64.AppImage
+          ./SupportBotEval-x86_64.AppImage --appimage-extract-and-run --no-browser --port 8811 &
+          sleep 8
+          curl -fsS http://127.0.0.1:8811/api/state > /dev/null
+          curl -fsS -X POST -d '{}' http://127.0.0.1:8811/api/quit
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, arch-check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/SupportBotEval.exe
+            out/SupportBotEval-x86_64.AppImage

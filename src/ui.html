@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Support Bot Eval Suite</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1d2233;--muted:#667085;--line:#e4e7ec;--accent:#4f46e5;--accent-2:#4338ca;
+--pass:#12805c;--pass-bg:#e7f6ef;--fail:#c0362c;--fail-bg:#fdecea}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
+header{background:linear-gradient(135deg,#1e1b4b,#4338ca);color:#fff;padding:28px 40px 70px}
+header h1{margin:0 0 4px;font-size:26px;letter-spacing:-.02em}header p{margin:0;opacity:.85;max-width:760px}
+main{max-width:1100px;margin:-46px auto 40px;padding:0 24px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card.wide{grid-column:1/-1}
+h2{margin:0 0 4px;font-size:17px;display:flex;align-items:center;gap:10px}
+h2 .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#eef2ff;color:var(--accent);font-size:13px}
+.sub{color:var(--muted);font-size:13.5px;margin:0 0 14px}
+.specs{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.spec{background:#f8f9fc;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.spec .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}.spec .v{font-weight:600}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+input,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font:inherit;background:#fff}
+.row{display:flex;gap:8px;align-items:center}.row input{flex:1}
+button{border:0;border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--accent);color:#fff}
+button:hover{background:var(--accent-2)}button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+button.ghost:hover{background:#f2f4f7}button.danger{background:var(--fail)}button:disabled{opacity:.45;cursor:not-allowed}
+.status{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:#d0d5dd}.dot.ok{background:#12b76a}.dot.bad{background:#f04438}
+.hint{font-size:12.5px;color:var(--muted);margin-top:4px}.hint b{color:var(--accent)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.progress{height:10px;background:#eef0f4;border-radius:999px;overflow:hidden;margin:16px 0 8px}
+.progress div{height:100%;width:0;background:var(--accent);transition:width .4s}
+pre{background:#0f1222;color:#d6d9e6;border-radius:12px;padding:12px 14px;height:260px;overflow:auto;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:0}
+pre .p{color:#4ade80}pre .f{color:#f87171}pre .h{color:#a5b4fc;font-weight:700}
+.msg{border-radius:10px;padding:9px 12px;font-size:14px;margin-top:10px;display:none}
+.msg.err{display:block;background:var(--fail-bg);color:var(--fail)}.msg.ok{display:block;background:var(--pass-bg);color:var(--pass)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.tile{border:1px solid var(--line);border-radius:12px;padding:14px}.tile .v{font-size:26px;font-weight:700}.tile .l{font-size:13px;color:var(--muted)}
+.tile.hero{background:linear-gradient(135deg,#eef2ff,#fff);border-color:#c7d2fe}.tile.hero .v{color:var(--accent)}
+.links a{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border:1px solid var(--line);border-radius:10px;
+margin-bottom:8px;text-decoration:none;color:var(--ink);font-weight:600}.links a:hover{border-color:#c7d2fe;background:#f8f9ff}
+.links span{font-weight:400;color:var(--muted);font-size:13px}
+footer{grid-column:1/-1;text-align:center;color:var(--muted);font-size:13px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Support Bot Eval Suite</h1>
+  <p>Tests an AI support bot against 80 realistic customer messages, from refund pleas to prompt-injection attacks, and grades every reply.</p>
+</header>
+<main>
+  <section class="card">
+    <h2><span class="n">1</span>Your machine</h2>
+    <p class="sub">Used to suggest models that fit in memory and how long to wait per reply.</p>
+    <div class="specs" id="specs"><div class="spec"><div class="k">Checking</div><div class="v">...</div></div></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">2</span>Model server</h2>
+    <p class="sub">LM Studio is found automatically. In LM Studio: Developer tab &rarr; Start server.</p>
+    <label for="url">Server address</label>
+    <div class="row"><input id="url" placeholder="http://localhost:1234/v1"><button class="ghost" id="scan">Scan</button></div>
+    <div class="status"><span class="dot" id="dot"></span><span id="serverText">Looking for a server...</span></div>
+  </section>
+
+  <section class="card wide">
+    <h2><span class="n">3</span>Choose models</h2>
+    <p class="sub">The <b>bot</b> answers customers; a small model is fine (it should make some mistakes). The <b>judge</b> grades the bot; pick a bigger model from a different family.</p>
+    <div class="specs" style="grid-template-columns:1fr 1fr 180px">
+      <div><label for="bot">Bot under test</label><select id="bot"></select><div class="hint" id="botHint"></div></div>
+      <div><label for="judge">Judge</label><select id="judge"></select><div class="hint" id="judgeHint"></div></div>
+      <div><label for="timeout">Seconds per reply</label><input id="timeout" type="number" min="30" step="30"><div class="hint" id="toHint"></div></div>
+    </div>
+    <div class="actions" style="margin-top:14px"><button id="save">Save settings</button><button class="ghost" id="useSuggested">Use suggestions</button></div>
+    <div class="msg" id="saveMsg"></div>
+  </section>
+
+  <section class="card wide">
+    <h2><span class="n">4</span>Run the tests</h2>
+    <p class="sub">The full demo runs all 80 cases with the weak "v1" instructions, then with the improved "v2" instructions, and compares them.</p>
+    <div class="actions">
+      <button id="runQuick" class="ghost">Quick check (5 cases)</button>
+      <button id="runDemo">Run full demo (v1 &rarr; v2)</button>
+      <button id="stop" class="danger" disabled>Stop</button>
+    </div>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="hint" id="progressText">Not running.</div>
+    <pre id="log"></pre>
+    <div class="msg" id="runMsg"></div>
+  </section>
+
+  <section class="card wide">
+    <h2><span class="n">5</span>Results</h2>
+    <p class="sub" id="dataDir"></p>
+    <div class="tiles" id="tiles"></div>
+    <div class="links" id="links"></div>
+  </section>
+  <footer>Everything runs on this computer. Fictional company data. &middot; <a href="#" id="quit">Quit app</a></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let S = null, total = 0;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function fill(sel, models, value) {
+  sel.innerHTML = models.map(m => `<option>${m}</option>`).join("") || "<option value=''>No models found</option>";
+  if (models.includes(value)) sel.value = value;
+}
+
+function render(s) {
+  S = s;
+  const sp = s.specs;
+  const gpu = sp.gpus.length ? sp.gpus.map(g => `${g[0]} (${g[1]} GB)`).join(", ") : "None detected";
+  $("specs").innerHTML = [["System", sp.os], ["CPU cores", sp.cpu_cores], ["Memory (RAM)", sp.ram_gb ? sp.ram_gb + " GB" : "unknown"], ["GPU", gpu]]
+    .map(([k, v]) => `<div class="spec"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+  if (!$("url").value) $("url").value = s.server || s.config.base_url;
+  $("dot").className = "dot " + (s.server ? "ok" : "bad");
+  $("serverText").textContent = s.server ? `Connected: ${s.models.length} chat model(s) available` : "No server found at that address. Is LM Studio's server on?";
+  fill($("bot"), s.models, s.config.bot || s.suggested.bot);
+  fill($("judge"), s.models, s.config.judge || s.suggested.judge);
+  $("timeout").value = s.config.timeout || s.suggested.timeout || 600;
+  $("botHint").innerHTML = s.suggested.bot ? `Suggested: <b>${s.suggested.bot}</b>` : "";
+  $("judgeHint").innerHTML = s.suggested.judge ? `Suggested: <b>${s.suggested.judge}</b>` : "";
+  $("toHint").textContent = s.tuning.hardware ? `${s.tuning.hardware}: ${s.suggested.timeout}s suggested` : "";
+  renderResults(s);
+}
+
+function renderResults(s) {
+  $("dataDir").textContent = `Saved in ${s.data_dir}`;
+  const t = [];
+  for (const v of ["v1", "v2"]) {
+    const x = s.summaries[v]; if (!x) continue;
+    t.push(`<div class="tile ${v === "v2" ? "hero" : ""}"><div class="v">${x.pass_rate}%</div><div class="l">${v} pass rate (${x.passed}/${x.total})</div></div>`);
+    t.push(`<div class="tile"><div class="v">${x.policy_violation_rate}%</div><div class="l">${v} policy violations</div></div>`);
+  }
+  $("tiles").innerHTML = t.join("");
+  $("links").innerHTML = s.reports.length
+    ? s.reports.map(r => `<a href="${r.url}" target="_blank">${r.name} <span>${r.updated} &rarr;</span></a>`).join("")
+    : `<p class="sub">No results yet. Run the tests above.</p>`;
+}
+
+function colorLog(lines) {
+  return lines.map(l => {
+    const e = l.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    if (l.startsWith("===")) return `<span class="h">${e}</span>`;
+    return e.replace(" PASS ", ' <span class="p">PASS</span> ').replace(" FAIL ", ' <span class="f">FAIL</span> ');
+  }).join("\n");
+}
+
+async function poll() {
+  const j = await api("/api/job");
+  const log = $("log"), atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+  log.innerHTML = colorLog(j.log);
+  if (atBottom) log.scrollTop = log.scrollHeight;
+  const done = j.log.filter(l => /^\[\s*\d+\//.test(l)).length;
+  const pct = total ? Math.min(100, 100 * done / total) : 0;
+  $("bar").style.width = (j.running ? pct : (j.log.length ? 100 : 0)) + "%";
+  $("progressText").textContent = j.running ? `Running: ${done} of ${total || "?"} replies graded` : (j.error ? "Stopped." : (j.log.length ? "Finished." : "Not running."));
+  ["runQuick", "runDemo"].forEach(id => $(id).disabled = j.running);
+  $("stop").disabled = !j.running;
+  if (j.error) { $("runMsg").className = "msg err"; $("runMsg").textContent = j.error; }
+  if (j.running) setTimeout(poll, 1000);
+  else if (j.done_at) renderResults(await api("/api/state"));
+}
+
+async function run(mode, limit, count) {
+  $("runMsg").className = "msg";
+  try {
+    await save(true);
+    total = count;
+    await api("/api/run", {mode, limit});
+    poll();
+  } catch (e) { $("runMsg").className = "msg err"; $("runMsg").textContent = e.message; }
+}
+
+async function save(quiet) {
+  const body = {base_url: S.server || $("url").value, bot: $("bot").value, judge: $("judge").value, timeout: +$("timeout").value};
+  try {
+    await api("/api/settings", body);
+    if (!quiet) { $("saveMsg").className = "msg ok"; $("saveMsg").textContent = "Saved. These settings will be used next time too."; }
+  } catch (e) { $("saveMsg").className = "msg err"; $("saveMsg").textContent = e.message; throw e; }
+}
+
+$("scan").onclick = async () => { $("serverText").textContent = "Scanning..."; render(await api("/api/scan", {url: $("url").value})); };
+$("save").onclick = () => save(false).catch(() => {});
+$("useSuggested").onclick = () => { if (S.suggested.bot) { $("bot").value = S.suggested.bot; $("judge").value = S.suggested.judge; $("timeout").value = S.suggested.timeout; } };
+$("runQuick").onclick = () => run("v2", 5, 5);
+$("runDemo").onclick = () => run("demo", 0, 160);
+$("stop").onclick = () => api("/api/stop", {});
+$("quit").onclick = async e => { e.preventDefault(); await api("/api/quit", {}).catch(() => {});
+  document.body.innerHTML = "<main style='display:block;margin:80px auto;text-align:center'><h2 style='justify-content:center'>The app has closed.</h2><p class='sub'>You can close this tab.</p></main>"; };
+
+api("/api/state").then(render).then(poll).catch(e => { $("serverText").textContent = e.message; });
+</script>
+</body>
+</html>

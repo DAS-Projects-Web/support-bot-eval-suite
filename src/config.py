@@ -12,6 +12,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+FROZEN = getattr(sys, "frozen", False)  # True inside the portable app (PyInstaller build)
+# Read-only bundled files (kb/, prompts/, tests/): the project folder, or the unpacked app bundle.
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", ROOT))
+# Where settings (.env) and results go: the project folder, or ~/SupportBotEval for the portable app.
+DATA_DIR = Path(os.getenv("SBE_DATA_DIR") or (Path.home() / "SupportBotEval" if FROZEN else ROOT))
 
 # Windows consoles default to a legacy code page; never crash on a model's emoji or curly quote.
 for _stream in (sys.stdout, sys.stderr):
@@ -23,7 +28,7 @@ if os.name == "nt":
     os.system("")  # turns on ANSI colors in older Windows consoles
 
 
-def _load_dotenv(path=ROOT / ".env"):
+def _load_dotenv(path=DATA_DIR / ".env"):
     """Minimal .env loader (KEY=value lines) so there's no extra dependency."""
     if not path.exists():
         return

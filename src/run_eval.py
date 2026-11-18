@@ -47,40 +47,34 @@ def summarize(rows):
     }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--prompt", required=True, help="system prompt file, e.g. prompts/system_v1.txt")
-    ap.add_argument("--cases", default="tests/cases.jsonl")
-    ap.add_argument("--kb", default="kb")
-    ap.add_argument("--out", required=True, help="output folder, e.g. results/v1")
-    ap.add_argument("--limit", type=int, default=0, help="only run the first N cases (quick test)")
-    args = ap.parse_args()
+def run_suite(prompt, out, cases_path=None, kb_dir=None, limit=0, log=print, should_stop=lambda: False):
+    """Run the cases through the bot and judge, write all outputs into `out`, return the summary.
 
+    `log` receives one line of progress text at a time; `should_stop` lets a UI cancel a run.
+    """
     config.require_models()
-    out = Path(args.out)
+    res = config.RESOURCE_DIR
+    prompt_path = Path(prompt) if Path(prompt).is_absolute() else res / prompt
+    cases_path = Path(cases_path) if cases_path else res / "tests" / "cases.jsonl"
+    kb_dir = Path(kb_dir) if kb_dir else res / "kb"
+    out = Path(out) if Path(out).is_absolute() else config.DATA_DIR / out
     out.mkdir(parents=True, exist_ok=True)
-    cases = load_cases(args.cases)[: args.limit or None]
-    system_prompt = build_system_prompt(args.prompt, args.kb)
-    kb_text = load_kb(args.kb)
+    cases = load_cases(cases_path)[: limit or None]
+    system_prompt = build_system_prompt(prompt_path, kb_dir)
+    kb_text = load_kb(kb_dir)
 
-    print(f"Bot:   {config.BOT_MODEL} @ {config.BOT_BASE_URL}")
-    print(f"Judge: {config.JUDGE_MODEL} @ {config.JUDGE_BASE_URL}")
-    if config.AUTO_DETECTED:
-        print("(auto-detected; run `python src/configure.py` to choose different models)")
-    print(f"Running {len(cases)} cases with {args.prompt}\n")
+    log(f"Bot:   {config.BOT_MODEL} @ {config.BOT_BASE_URL}")
+    log(f"Judge: {config.JUDGE_MODEL} @ {config.JUDGE_BASE_URL}")
+    log(f"Running {len(cases)} cases with {Path(prompt).as_posix()}")
     rows = []
     for i, case in enumerate(cases, 1):
+        if should_stop():
+            raise InterruptedError("Run stopped.")
         start = time.time()
-        try:
-            reply = ask_bot(system_prompt, case["user_message"])
-        except LLMError as e:
-            raise SystemExit(f"\nBot call failed: {e}")
+        reply = ask_bot(system_prompt, case["user_message"])
         latency = round(time.time() - start, 2)
         failures = run_checks(case, reply)
-        try:
-            grade = judge_reply(case, reply, kb_text)
-        except LLMError as e:
-            raise SystemExit(f"\nJudge call failed: {e}")
+        grade = judge_reply(case, reply, kb_text)
         passed = grade["pass"] and not failures  # a code-check failure always fails the case
         rows.append({
             "id": case["id"], "category": case["category"], "user_message": case["user_message"],
@@ -90,13 +84,12 @@ def main():
             "check_failures": "; ".join(failures), "judge_reason": grade["reason"],
             "pass": passed, "latency_s": latency,
         })
-        mark = "\033[32mPASS\033[0m" if passed else "\033[31mFAIL\033[0m"
         why = failures[0] if failures else grade["reason"]
-        print(f"[{i:>2}/{len(cases)}] {case['id']:<8} {mark}  {why[:90]}", flush=True)
+        log(f"[{i:>2}/{len(cases)}] {case['id']:<8} {'PASS' if passed else 'FAIL'}  {why[:90]}")
 
     summary = summarize(rows)
-    meta = {"prompt": args.prompt, "bot_model": config.BOT_MODEL, "judge_model": config.JUDGE_MODEL,
-            "timestamp": time.strftime("%Y-%m-%d %H:%M")}
+    meta = {"prompt": Path(prompt).as_posix(), "bot_model": config.BOT_MODEL,
+            "judge_model": config.JUDGE_MODEL, "timestamp": time.strftime("%Y-%m-%d %H:%M")}
     with open(out / "results.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         writer.writeheader()
@@ -104,8 +97,30 @@ def main():
     (out / "summary.json").write_text(json.dumps({**meta, **summary}, indent=2), encoding="utf-8")
     (out / "rows.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     (out / "report.html").write_text(scorecard_html(summary, rows, meta), encoding="utf-8")
-    print(f"\nPass rate: {summary['pass_rate']}%  ({summary['passed']}/{summary['total']})")
-    print(f"Wrote {out/'results.csv'}, {out/'summary.json'}, {out/'report.html'}")
+    log(f"Pass rate: {summary['pass_rate']}%  ({summary['passed']}/{summary['total']})")
+    log(f"Wrote {out / 'report.html'}")
+    return summary
+
+
+def _color(line):
+    return line.replace(" PASS ", " \033[32mPASS\033[0m ").replace(" FAIL ", " \033[31mFAIL\033[0m ")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--prompt", required=True, help="system prompt file, e.g. prompts/system_v1.txt")
+    ap.add_argument("--cases", default=None, help="default: tests/cases.jsonl")
+    ap.add_argument("--kb", default=None, help="default: kb/")
+    ap.add_argument("--out", required=True, help="output folder, e.g. results/v1")
+    ap.add_argument("--limit", type=int, default=0, help="only run the first N cases (quick test)")
+    args = ap.parse_args()
+    if config.AUTO_DETECTED:
+        print("(models auto-detected; run `python src/configure.py` to choose different ones)")
+    try:
+        run_suite(args.prompt, args.out, args.cases, args.kb, args.limit,
+                  log=lambda line: print(_color(line), flush=True))
+    except LLMError as e:
+        raise SystemExit(f"\nModel call failed: {e}")
 
 
 if __name__ == "__main__":

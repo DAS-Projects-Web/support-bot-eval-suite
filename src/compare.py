@@ -16,10 +16,18 @@ def load(folder):
             json.loads((folder / "rows.json").read_text(encoding="utf-8")))
 
 
+def write_comparison(before_dir, after_dir):
+    (before, b_rows), (after, a_rows) = load(before_dir), load(after_dir)
+    names = (Path(before_dir).name, Path(after_dir).name)
+    out = Path(after_dir) / "compare.html"
+    out.write_text(comparison_html(before, after, b_rows, a_rows, names), encoding="utf-8")
+    return before, after, out
+
+
 def main(argv):
     if len(argv) != 3:
         raise SystemExit("Usage: python src/compare.py results/v1 results/v2")
-    (before, b_rows), (after, a_rows) = load(argv[1]), load(argv[2])
+    before, after, out = write_comparison(argv[1], argv[2])
     metrics = ["pass_rate", "avg_accuracy", "avg_tone", "hallucination_rate",
                "policy_violation_rate", "check_failures", "avg_latency_s"]
     print(f"{'metric':<24}{'before':>10}{'after':>10}{'change':>10}")
@@ -31,9 +39,6 @@ def main(argv):
         b = before["by_category"].get(cat, {}).get("pass_rate", "-")
         a = after["by_category"].get(cat, {}).get("pass_rate", "-")
         print(f"  {cat:<28}{b:>6}% -> {a}%")
-    names = (Path(argv[1]).name, Path(argv[2]).name)
-    out = Path(argv[2]) / "compare.html"
-    out.write_text(comparison_html(before, after, b_rows, a_rows, names), encoding="utf-8")
     print(f"\nWrote {out}")
 
 

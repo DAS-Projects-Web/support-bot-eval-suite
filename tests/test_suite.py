@@ -132,3 +132,42 @@ def test_run_eval_autodetects_server(tmp_path):
         assert "auto-detected" in out and "qwen/qwen3-8b" in out
     finally:
         srv.shutdown()
+
+
+def test_app_serves_ui_and_runs_quick_check(tmp_path):
+    import socket
+    import time
+    import requests
+    srv, url = fake_server.start()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {**os.environ, "LLM_BASE_URL": url, "SBE_DATA_DIR": str(tmp_path), "DEVICE_RAM_GB": "32",
+           "DEVICE_VRAM_GB": "12"}
+    proc = subprocess.Popen([sys.executable, "src/app.py", "--no-browser", "--port", str(port)], cwd=ROOT, env=env)
+    base = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(50):
+            try:
+                state = requests.get(f"{base}/api/state", timeout=1).json()
+                break
+            except requests.RequestException:
+                time.sleep(0.2)
+        assert state["server"] == url and state["suggested"]["judge"] == "qwen/qwen3-8b"
+        assert "Support Bot Eval Suite" in requests.get(base, timeout=5).text
+        requests.post(f"{base}/api/settings", json={"base_url": url, "bot": "llama-3.2-3b-instruct",
+                                                    "judge": "qwen/qwen3-8b", "timeout": 60}, timeout=5)
+        requests.post(f"{base}/api/run", json={"mode": "demo", "limit": 2}, timeout=5)
+        for _ in range(100):
+            job = requests.get(f"{base}/api/job", timeout=5).json()
+            if not job["running"] and job["done_at"]:
+                break
+            time.sleep(0.2)
+        assert job["error"] is None and job["log"][-1] == "Done."
+        assert requests.get(f"{base}/results/v2/compare.html", timeout=5).status_code == 200
+        assert requests.get(f"{base}/results/../.env", timeout=5).status_code == 404
+        assert (tmp_path / ".env").exists()
+    finally:
+        requests.post(f"{base}/api/quit", json={}, timeout=5)
+        proc.wait(timeout=10)
+        srv.shutdown()

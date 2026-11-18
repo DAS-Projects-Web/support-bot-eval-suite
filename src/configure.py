@@ -8,10 +8,10 @@ import argparse
 import sys
 from pathlib import Path
 
+import config
 import discover
 
-ROOT = Path(__file__).resolve().parent.parent
-ENV_PATH = ROOT / ".env"
+ENV_PATH = config.DATA_DIR / ".env"
 
 
 def ask(prompt, default, auto):
@@ -41,7 +41,8 @@ def pick(label, models, default, auto):
         print("  Not one of the options above, try again.")
 
 
-def write_env(values, path):
+def write_env(values, path=ENV_PATH):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     lines = ["# Written by `python src/configure.py`. Edit freely, or re-run configure.",
              *(f"{k}={v}" for k, v in values.items()), ""]
     Path(path).write_text("\n".join(lines), encoding="utf-8")
