@@ -104,6 +104,17 @@ def test_recommend_respects_small_machines():
     assert discover.param_billions("llama3.2:3b") == 3 and discover.param_billions("mistral") is None
 
 
+def test_recommend_prefers_plain_names_and_a_bigger_judge():
+    import discover
+    # The models on a real laptop (4 GB GPU, 31 GB RAM) that first gave odd suggestions.
+    models = ["qwen3-8b-heretic-uncensored-thinking", "llama-3.1-bonsaikraft-8b-instruct",
+              "ministral-3-3b-qwen3.8-max-reasoning-distilled-i1", "llama-3.2-3b-instruct"]
+    bot, judge, _ = discover.recommend(models, {"ram_gb": 31, "vram_gb": 4})
+    assert judge == "llama-3.1-bonsaikraft-8b-instruct"
+    assert bot == "ministral-3-3b-qwen3.8-max-reasoning-distilled-i1"  # smaller, different family
+    assert discover.param_billions(bot) < discover.param_billions(judge)
+
+
 def test_device_report_runs_on_this_os():
     import discover
     specs = discover.device_report()

@@ -24,6 +24,15 @@ from configure import write_env
 from llm import LLMError
 from run_eval import run_suite
 
+
+def short_path(p):
+    """Show a folder with the home directory as ~, so screenshots don't reveal the username."""
+    p = Path(p)
+    try:
+        return str(Path("~") / p.relative_to(Path.home()))
+    except ValueError:
+        return str(p)
+
 RESULTS = config.DATA_DIR / "results"
 UI_FILE = config.RESOURCE_DIR / "src" / "ui.html"
 
@@ -106,7 +115,7 @@ def state(scan_url=None):
         "tuning": tuning,
         "config": {"base_url": config.BOT_BASE_URL, "bot": config.BOT_MODEL,
                    "judge": config.JUDGE_MODEL, "timeout": config.TIMEOUT},
-        "data_dir": str(config.DATA_DIR), "reports": rep, "summaries": summaries,
+        "data_dir": short_path(config.DATA_DIR), "reports": rep, "summaries": summaries,
     }
 
 

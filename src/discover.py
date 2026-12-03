@@ -140,26 +140,49 @@ def approx_gb_needed(billions):
     return billions * 0.65 + 1.5
 
 
+# Community fine-tunes with names like these are poor defaults to grade with or to show in a demo.
+ODD_NAME_WORDS = ("uncensored", "abliterated", "heretic", "nsfw", "roleplay", "-rp", "lewd", "erotic",
+                  "merge", "frankenmerge", "distill")
+
+
+def plain_name(model):
+    return not any(w in model.lower() for w in ODD_NAME_WORDS)
+
+
 def recommend(models, specs):
     """Pick (bot, judge, tuning) from the available models for this machine.
 
-    Judge: the largest model that comfortably fits in memory. Bot: the smallest model,
-    preferably from a different family than the judge (a model grading its own family is lenient).
+    Judge: the largest model that fits in memory (capped at 14B on a GPU, 9B on CPU so a run stays
+    quick). Bot: a smaller model, preferably from a different family than the judge (a model grading
+    its own family is lenient). Plainly named models (no "uncensored", "merge"...) are preferred.
     """
-    budget = specs.get("vram_gb") or (specs.get("ram_gb") or 8) * 0.6
+    gpu = bool(specs.get("vram_gb"))
+    ram = specs.get("ram_gb") or 8
+    # LM Studio splits a model between GPU and system memory, so a GPU adds to what fits.
+    budget = (specs["vram_gb"] + ram * 0.4) if gpu else ram * 0.6
+    cap = 14 if gpu else 9
     sized = [(m, param_billions(m)) for m in models]
     fits = [(m, b) for m, b in sized if b is None or approx_gb_needed(b) <= budget] or sized
-    known = [x for x in fits if x[1] is not None]
-
     if not fits:
         return None, None, {}
-    judge = max(known, key=lambda x: x[1])[0] if known else fits[0][0]
+
+    def prefer(pool, *tests):
+        for t in tests:
+            narrowed = [x for x in pool if t(x)]
+            if narrowed:
+                pool = narrowed
+        return pool
+
+    known = [x for x in fits if x[1] is not None]
+    judge_pool = prefer(known, lambda x: plain_name(x[0]), lambda x: x[1] <= cap)
+    judge, judge_b = max(judge_pool, key=lambda x: x[1]) if judge_pool else fits[0]
     others = [x for x in fits if x[0] != judge]
-    diff_family = [x for x in others if family(x[0]) != family(judge)]
-    pool = diff_family or others or fits
+    pool = prefer(others or fits,
+                  lambda x: judge_b is None or (x[1] is not None and x[1] < judge_b),
+                  lambda x: family(x[0]) != family(judge),
+                  lambda x: plain_name(x[0]))
     bot = min(pool, key=lambda x: x[1] if x[1] is not None else 99)[0]
 
-    gpu = bool(specs.get("vram_gb"))
     tuning = {
         "timeout_s": 300 if gpu else 900,      # CPU-only machines are much slower per reply
         "hardware": "GPU" if gpu else "CPU only",
