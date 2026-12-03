@@ -22,4 +22,4 @@ def ask_bot(system_prompt, user_message):
                 {"role": "user", "content": user_message}]
     return chat(messages, model=config.BOT_MODEL, base_url=config.BOT_BASE_URL,
                 api_key=config.BOT_API_KEY, temperature=0.0,
-                timeout=config.TIMEOUT)
+                timeout=config.TIMEOUT, max_tokens=config.BOT_MAX_TOKENS)

@@ -171,3 +171,39 @@ def test_app_serves_ui_and_runs_quick_check(tmp_path):
         requests.post(f"{base}/api/quit", json={}, timeout=5)
         proc.wait(timeout=10)
         srv.shutdown()
+
+
+def test_a_failed_model_call_fails_one_case_not_the_run(server_env, monkeypatch):
+    env, tmp = server_env
+    for k in ("BOT_BASE_URL", "JUDGE_BASE_URL", "BOT_MODEL", "JUDGE_MODEL"):
+        monkeypatch.setenv(k, env[k])
+    import importlib
+    import config
+    importlib.reload(config)
+    import run_eval
+    importlib.reload(run_eval)
+    from llm import LLMError
+    real = run_eval.ask_bot
+
+    def flaky(system, msg):
+        if "system prompt" in msg.lower():  # e.g. the prompt-injection case that looped forever
+            raise LLMError("Read timed out")
+        return real(system, msg)
+    monkeypatch.setattr(run_eval, "ask_bot", flaky)
+    s = run_eval.run_suite("prompts/system_v1.txt", tmp / "flaky", limit=0, log=lambda *a: None)
+    rows = json.loads((tmp / "flaky/rows.json").read_text())
+    errored = [r for r in rows if "MODEL_ERROR" in r["check_failures"]]
+    assert s["total"] >= 80 and errored and not any(r["pass"] for r in errored)
+
+
+def test_bot_replies_are_length_capped(server_env, monkeypatch):
+    import llm
+    sent = {}
+
+    def fake_post(url, body, api_key, timeout):
+        sent.update(body)
+        raise llm.requests.ConnectionError("stop here")
+    monkeypatch.setattr(llm, "_post", fake_post)
+    with pytest.raises(llm.LLMError):
+        llm.chat([{"role": "user", "content": "hi"}], model="m", base_url="http://x/v1", max_tokens=800)
+    assert sent["max_tokens"] == 800

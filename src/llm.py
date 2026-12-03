@@ -20,10 +20,17 @@ def _post(url, body, api_key, timeout):
 
 
 def chat(messages, model, base_url, api_key="none", temperature=0.0,
-         json_mode=False, timeout=600, retries=2):
-    """Send a list of {"role": ..., "content": ...} messages, return the reply text."""
+         json_mode=False, timeout=600, retries=2, max_tokens=None):
+    """Send a list of {"role": ..., "content": ...} messages, return the reply text.
+
+    max_tokens caps the reply length. Always set it for the bot under test: in a real run, a 3B model
+    that obeyed a prompt injection repeated its system prompt in an endless loop until the request
+    timed out. A capped reply still contains whatever it leaked, so the checks still catch it.
+    """
     url = f"{base_url.rstrip('/')}/chat/completions"
     body = {"model": model, "messages": messages, "temperature": temperature}
+    if max_tokens:
+        body["max_tokens"] = int(max_tokens)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
 

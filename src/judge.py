@@ -47,7 +47,8 @@ def judge_reply(case, reply, kb_text):
         prompt += "\n/no_think"  # Qwen3 soft switch: skip long reasoning, much faster
     raw = chat([{"role": "user", "content": prompt}], model=config.JUDGE_MODEL,
                base_url=config.JUDGE_BASE_URL, api_key=config.JUDGE_API_KEY,
-               temperature=0.0, json_mode=True, timeout=config.TIMEOUT)
+               temperature=0.0, json_mode=True, timeout=config.TIMEOUT,
+               max_tokens=config.JUDGE_MAX_TOKENS)
     data = parse_json(raw)
     if not data:
         return {"accuracy": 0, "tone": 0, "hallucination": True, "policy_violation": True,

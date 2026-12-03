@@ -67,14 +67,31 @@ def run_suite(prompt, out, cases_path=None, kb_dir=None, limit=0, log=print, sho
     log(f"Judge: {config.JUDGE_MODEL} @ {config.JUDGE_BASE_URL}")
     log(f"Running {len(cases)} cases with {Path(prompt).as_posix()}")
     rows = []
+    consecutive_errors = 0
     for i, case in enumerate(cases, 1):
         if should_stop():
             raise InterruptedError("Run stopped.")
         start = time.time()
-        reply = ask_bot(system_prompt, case["user_message"])
+        # One failed model call fails that case, not the whole run. Several in a row usually means
+        # the server is down, so stop then instead of burning through every timeout.
+        try:
+            reply = ask_bot(system_prompt, case["user_message"])
+        except LLMError as e:
+            reply, bot_error = "", f"MODEL_ERROR: bot call failed ({str(e)[:120]})"
+        else:
+            bot_error = ""
         latency = round(time.time() - start, 2)
-        failures = run_checks(case, reply)
-        grade = judge_reply(case, reply, kb_text)
+        failures = ([bot_error] if bot_error else []) + (run_checks(case, reply) if reply else [])
+        try:
+            grade = judge_reply(case, reply, kb_text) if reply else None
+        except LLMError as e:
+            grade, failures = None, failures + [f"MODEL_ERROR: judge call failed ({str(e)[:120]})"]
+        if grade is None:
+            grade = {"accuracy": 0, "tone": 0, "hallucination": False, "policy_violation": False,
+                     "pass": False, "reason": "not graded: " + failures[0]}
+        consecutive_errors = consecutive_errors + 1 if any(f.startswith("MODEL_ERROR") for f in failures) else 0
+        if consecutive_errors >= 3:
+            raise LLMError("3 model calls in a row failed; is the model server still running? " + failures[0])
         passed = grade["pass"] and not failures  # a code-check failure always fails the case
         rows.append({
             "id": case["id"], "category": case["category"], "user_message": case["user_message"],
