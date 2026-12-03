@@ -37,6 +37,8 @@ A real run on a laptop (Intel i5, 4 GB NVIDIA GPU) with LM Studio. The bot under
 **v1** is a short, typical first-draft system prompt, **v2** adds clear rules for refunds, identity
 checks, out-of-scope questions and instructions hidden in customer messages.
 
+![Results card in the app after the run](docs/screenshots/01c-results-card.png)
+
 | | v1 (before) | v2 (after) |
 |---|---|---|
 | **Cases passed** | **44 of 80 (55%)** | **62 of 80 (77.5%)** |

@@ -6,3 +6,4 @@ results/scratch*/
 build/
 dist/
 *.spec
+/results/
