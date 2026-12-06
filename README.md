@@ -2,6 +2,8 @@
 
 **Automated quality checks for AI customer-support bots.** 80 realistic customer messages, each reply graded by hard-coded safety checks plus a second AI model, rolled up into a scorecard that shows exactly where a bot is safe to ship and where it isn't.
 
+![Demo](docs/demo.gif)
+
 Runs 100% locally and free with [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com). No cloud account, no API bill, no customer data leaving the machine.
 
 ![Before vs after: the same 80 cases with the weak v1 instructions and the improved v2 instructions](docs/screenshots/02-compare-v1-vs-v2.png)
